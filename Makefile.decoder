@@ -1,0 +1,84 @@
+# Makefile for LZSA2 Decoder Test Suite
+
+CXX = g++
+CXXFLAGS = -std=c++17 -Wall -Wextra -pedantic -O2
+CXXFLAGS_DEBUG = -std=c++17 -Wall -Wextra -pedantic -g -O0 -DDEBUG
+
+# For ARM cross-compilation (RP2040)
+ARM_CXX = arm-none-eabi-g++
+ARM_CXXFLAGS = -std=c++17 -mcpu=cortex-m0plus -mthumb -Os -Wall -Wextra \
+               -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti
+
+TARGET = test_lzsa2_decoder
+SRC = test_lzsa2_decoder.cpp
+HEADER = lzsa2_decoder_embedded.hpp
+
+.PHONY: all clean test test-data help arm-example
+
+all: $(TARGET)
+
+$(TARGET): $(SRC) $(HEADER)
+	$(CXX) $(CXXFLAGS) -o $(TARGET) $(SRC)
+	@echo "Build complete: ./$(TARGET)"
+
+debug: $(SRC) $(HEADER)
+	$(CXX) $(CXXFLAGS_DEBUG) -o $(TARGET)_debug $(SRC)
+	@echo "Debug build complete: ./$(TARGET)_debug"
+
+# Create test data using the lzsa tool
+test-data:
+	@echo "Creating test data..."
+	@if command -v ./lzsa >/dev/null 2>&1; then \
+		echo "Hello, World! This is a test of LZSA2 compression. The quick brown fox jumps over the lazy dog." > test.txt; \
+		echo "AAAAAAAAAAAABBBBBBBBBBBBCCCCCCCCCCCCDDDDDDDDDDDDEEEEEEEEEEEE" >> test.txt; \
+		./lzsa -f2 test.txt test_stream.lzsa2 && echo "Created: test_stream.lzsa2"; \
+		./lzsa -r -f2 test.txt test_raw.lzsa2 && echo "Created: test_raw.lzsa2"; \
+		echo "Test data created successfully!"; \
+	else \
+		echo "Error: lzsa tool not found in current directory."; \
+		echo "Please build lzsa first with: make -f Makefile"; \
+		echo "Or provide your own .lzsa2 test files."; \
+		exit 1; \
+	fi
+
+test: $(TARGET) test-data
+	@echo "Running tests..."
+	./$(TARGET) test_stream.lzsa2 test_raw.lzsa2
+
+# Run tests with existing files
+test-files: $(TARGET)
+	@echo "Running tests with existing files..."
+	./$(TARGET) test_stream.lzsa2 test_raw.lzsa2
+
+# Example: compile for ARM (syntax check only, won't link without full SDK)
+arm-example: $(HEADER)
+	@echo "Checking ARM Cortex-M0+ compatibility (compile only)..."
+	@echo '#include "lzsa2_decoder_embedded.hpp"' > /tmp/arm_test.cpp
+	@echo 'int main() { LZSA2::Decoder d; return 0; }' >> /tmp/arm_test.cpp
+	$(ARM_CXX) $(ARM_CXXFLAGS) -c /tmp/arm_test.cpp -o /tmp/arm_test.o
+	@echo "ARM compilation successful! Header is compatible."
+	@rm -f /tmp/arm_test.cpp /tmp/arm_test.o
+
+clean:
+	rm -f $(TARGET) $(TARGET)_debug
+	rm -f test.txt test_stream.lzsa2 test_raw.lzsa2
+	rm -f *.lzsa2.out
+	rm -f /tmp/arm_test.cpp /tmp/arm_test.o
+
+help:
+	@echo "LZSA2 Decoder Makefile"
+	@echo ""
+	@echo "Targets:"
+	@echo "  make              - Build the test program (default)"
+	@echo "  make debug        - Build with debug symbols"
+	@echo "  make test-data    - Create test files using lzsa tool"
+	@echo "  make test         - Build, create test data, and run tests"
+	@echo "  make test-files   - Run tests with existing test files"
+	@echo "  make arm-example  - Check ARM Cortex-M0+ compatibility"
+	@echo "  make clean        - Remove build artifacts and test files"
+	@echo "  make help         - Show this help message"
+	@echo ""
+	@echo "Usage:"
+	@echo "  1. Build LZSA tool first (in parent directory)"
+	@echo "  2. make test      - Complete test run"
+	@echo "  3. Or manually:   ./$(TARGET) your_file.lzsa2"
